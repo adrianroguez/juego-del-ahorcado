@@ -1,124 +1,54 @@
 <?php
-session_start();
+require_once 'Game.php';
+require_once 'WordProvider.php';
+require_once 'Storage.php';
+require_once 'Renderer.php';
 
-$palabras = ["PROGRAMACION", "PHP", "AHORCADO", "JUEGO", "WEB"];
+/** Inicia la sesion y carga el proveedor de palabras */
+$storage = new Storage('ahorcado');
+$provider = new WordProvider(__DIR__ . '/resources/palabras.txt');
 
-if (!isset($_SESSION['palabra'])) {
-    $_SESSION['palabra'] = $palabras[array_rand($palabras)];
-    $_SESSION['intentos'] = 6;
-    $_SESSION['letras_usadas'] = [];
+/** Recupera el estado actual del juego */
+$word = $storage->get('word');
+$state = $storage->get('state');
+
+/** Crea un nuevo juego o restaura el existente */
+if (!$word) {
+    $word = $provider->randomWord();
+    $game = new Game($word);
+} else {
+    $game = new Game($word, 6, $state);
 }
 
+/** Procesa la letra ingresada por el jugador */
 if (isset($_POST['letra'])) {
-    $letra = strtoupper($_POST['letra']);
-    if (!in_array($letra, $_SESSION['letras_usadas'])) {
-        $_SESSION['letras_usadas'][] = $letra;
-        if (strpos($_SESSION['palabra'], $letra) === false) {
-            $_SESSION['intentos']--;
-        }
-    }
+    $game->guessLetter($_POST['letra']);
+    $storage->set('state', $game->toState());
 }
 
-$mostrar = "";
-foreach (str_split($_SESSION['palabra']) as $letra) {
-    $mostrar .= in_array($letra, $_SESSION['letras_usadas']) ? $letra : "_";
-}
+/** Guarda el estado actual del juego */
+$storage->set('word', $word);
 
-$mensaje = "";
-if ($mostrar === $_SESSION['palabra']) {
-    $mensaje = "Felicidades ¡Ganaste! La palabra era: " . $_SESSION['palabra'];
-}
-if ($_SESSION['intentos'] <= 0) {
-    $mensaje = "Lo siento ¡Perdiste! La palabra era: " . $_SESSION['palabra'];
-}
+/** Muestra la interfaz del juego */
+echo "<h1>Juego del Ahorcado</h1>";
+echo Renderer::ascii($game->getAttemptsLeft());
+echo "<p>Palabra: " . implode(' ', str_split($game->getMaskedWord())) . "</p>";
+echo "<p>Intentos restantes: " . $game->getAttemptsLeft() . "</p>";
+echo "<p>Letras usadas: " . implode(', ', $game->getUsedLetters()) . "</p>";
 
-function dibujoAhorcado($intentos) {
-    $estados = [
-        6 => " 
-  +---+
-  |   |
-      |
-      |
-      |
-      |
-========= ",
-        5 => " 
-  +---+
-  |   |
-  O   |
-      |
-      |
-      |
-========= ",
-        4 => " 
-  +---+
-  |   |
-  O   |
-  |   |
-      |
-      |
-========= ",
-        3 => " 
-  +---+
-  |   |
-  O   |
- /|   |
-      |
-      |
-========= ",
-        2 => " 
-  +---+
-  |   |
-  O   |
- /|\  |
-      |
-      |
-========= ",
-        1 => " 
-  +---+
-  |   |
-  O   |
- /|\  |
- /    |
-      |
-========= ",
-        0 => " 
-  +---+
-  |   |
-  O   |
- /|\  |
- / \  |
-      |
-========= "
-    ];
-    return "<pre>" . $estados[$intentos] . "</pre>";
-}
-?>
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="UTF-8">
-    <title>Ahorcado en PHP</title>
-</head>
-<body>
-<h1>Juego del Ahorcado</h1>
-
-<?php echo dibujoAhorcado($_SESSION['intentos']); ?>
-
-<p>Palabra: <?php echo implode(" ", str_split($mostrar)); ?></p>
-<p>Intentos restantes: <?php echo $_SESSION['intentos']; ?></p>
-<p>Letras usadas: <?php echo implode(", ", $_SESSION['letras_usadas']); ?></p>
-
-<?php if ($mensaje == ""): ?>
+/** Muestra el resultado o continua el juego */
+if ($game->isWon()) {
+    echo "<p><strong>Felicidades, ganaste. La palabra era {$game->getWord()}.</strong></p>";
+    echo '<a href="reset.php">Jugar de nuevo</a>';
+} elseif ($game->isLost()) {
+    echo "<p><strong>Perdiste. La palabra era {$game->getWord()}.</strong></p>";
+    echo '<a href="reset.php">Jugar de nuevo</a>';
+} else {
+    echo '
     <form method="post">
         <label>Introduce una letra:</label>
         <input type="text" name="letra" maxlength="1" required>
         <button type="submit">Adivinar</button>
     </form>
-<?php else: ?>
-    <p><strong><?php echo $mensaje; ?></strong></p>
-    <a href="reset.php">Jugar de nuevo</a>
-<?php endif; ?>
-
-</body>
-</html>
+    ';
+}
